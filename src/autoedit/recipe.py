@@ -33,10 +33,10 @@ def build(topic: str, beats: list[float], duration: float, *, subject: str = "")
     b = lambda i: beats[min(i, n - 1)]  # noqa: E731
     bar = 4
 
-    # intro: two bars of glowing initials with streaks
-    intro = 2 * bar
+    # intro: one bar of glowing initials with streaks
+    intro = bar
     plan.overlays += [Overlay("mark", 0.0, b(intro)), Overlay("streak", b(1), b(1) + 0.3),
-                      Overlay("streak", b(intro - 2), b(intro - 2) + 0.5)]
+                      Overlay("streak", b(intro - 1), b(intro - 1) + 0.4)]
     cycle = ["hero", "face", "action", "celebrate", "detail", "wide"]
 
     def run(i0: int, i1: int, step: int, cut: bool, kinds: list[str], flash_every: int = 0, **extra):
