@@ -163,9 +163,14 @@ class Composer:
         if not self.plan.music:
             return ""
         out = self.assets / "music.wav"
-        subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-ss", f"{self.plan.music_offset:.3f}", "-i",
-                        self.plan.music, "-vn", "-ac", "2", "-ar", "48000", "-t", f"{self.plan.duration:.3f}",
-                        str(out)], check=True)
+        cmd = [ffmpeg_bin(), "-v", "error", "-y", "-ss", f"{self.plan.music_offset:.3f}", "-t",
+               f"{self.plan.duration:.3f}", "-i", self.plan.music]
+        for v in self.plan.voices:
+            cmd += ["-ss", f"{v.src_in:.3f}", "-t", f"{v.end - v.start:.3f}", "-i", v.src]
+        if self.plan.voices:
+            cmd += ["-filter_complex", duck_filter(self.plan.voices), "-map", "[out]"]
+        subprocess.run(cmd + ["-vn", "-ac", "2", "-ar", "48000", "-t", f"{self.plan.duration:.3f}", str(out)],
+                       check=True)
         return (f'<audio id="music" class="clip" data-start="0" data-duration="{self.plan.duration:.3f}" '
                 f'src="assets/music.wav"></audio>')
 
@@ -189,6 +194,21 @@ class Composer:
         index.write_text(html, encoding="utf-8")
         log.info("compose: %d layers, %d tweens", len(self.layers), len(self.tweens))
         return index
+
+
+def duck_filter(voices, ramp: float = 0.15, depth: float = 0.75) -> str:
+    """Music (input 0) dips ~12 dB with short ramps under each voice line (inputs 1..n), voices on top."""
+    dips = [f"clip(min(t-{v.start - ramp:.3f}\\,{v.end + ramp:.3f}-t)/{ramp}\\,0\\,1)" for v in voices]
+    dip = dips[0]
+    for d in dips[1:]:
+        dip = f"max({dip}\\,{d})"
+    parts = [f"[0:a]aformat=channel_layouts=stereo,volume='1-{depth}*{dip}':eval=frame[m]"]
+    for i, v in enumerate(voices, 1):
+        ms = int(v.start * 1000)
+        parts.append(f"[{i}:a]aformat=channel_layouts=stereo,volume=1.6,adelay={ms}|{ms}[v{i}]")
+    parts.append("[m]" + "".join(f"[v{i}]" for i in range(1, len(voices) + 1))
+                 + f"amix=inputs={len(voices) + 1}:normalize=0:duration=first[out]")
+    return ";".join(parts)
 
 
 def render(plan: EditPlan, project: Path, output: Path) -> Path:

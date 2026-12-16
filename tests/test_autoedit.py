@@ -1,7 +1,10 @@
 import numpy as np
+import pytest
 
 from autoedit.__main__ import parse_task, retime_plan
-from autoedit.plan import EditPlan, Overlay, Panel, Query, Slot, Title, retime
+from autoedit.commentary import pick, place, score
+from autoedit.compose import duck_filter
+from autoedit.plan import EditPlan, Overlay, Panel, Query, Slot, Title, Voice, retime
 from autoedit.recipe import build
 from autoedit.reference import letter_count, panel_edges, pick_word, white_flash, whip
 
@@ -10,11 +13,13 @@ def test_plan_roundtrip(tmp_path):
     plan = EditPlan(10.0, subject="max verstappen", letterbox=130,
                     slots=[Slot(0, 1, Query(embedding=[0.1, 0.2]), cut=np.bool_(True), src="a.mp4", src_in=2.5)],
                     panels=[Panel(1, 2, 0, 130, 640, 820, "up", Query(text="x"))],
-                    titles=[Title("MAX", 0, 5)], overlays=[Overlay("mark", 0, 1)])
+                    titles=[Title("MAX", 0, 5)], overlays=[Overlay("mark", 0, 1)],
+                    voices=[Voice(0.3, 2.0, "a.mp4", 12.0, "what a move")])
     plan.save(tmp_path / "p.json")
     back = EditPlan.load(tmp_path / "p.json")
     assert back.slots[0].cut is True and back.slots[0].query.embedding == [0.1, 0.2]
     assert back.panels[0].query.text == "x" and back.titles[0].text == "MAX"
+    assert back.voices == plan.voices
 
 
 def test_retime_maps_between_grids_and_extrapolates():
@@ -31,8 +36,46 @@ def test_retime_plan_moves_everything():
 
 
 def test_parse_task():
-    assert parse_task("make a 20s max verstappen edit") == ("max verstappen", 20.0)
-    assert parse_task("create an epic lewis hamilton tribute") == ("epic lewis hamilton", None)
+    assert parse_task("make a 20s max verstappen edit") == ("max verstappen", 20.0, False)
+    assert parse_task("create an epic lewis hamilton tribute") == ("epic lewis hamilton", None, False)
+    assert parse_task("make a 20s max verstappen edit with commentary") == ("max verstappen", 20.0, True)
+    assert parse_task("add commentary to a david miller edit") == ("david miller", None, True)
+
+
+def test_parse_task_refuses_what_it_cannot_do():
+    with pytest.raises(ValueError, match="slow motion"):
+        parse_task("make a max verstappen edit with slow motion")
+
+
+def test_commentary_scoring_and_picking():
+    seg = lambda t, a, b, c=0.9: {"text": t, "start": a, "end": b, "conf": c}  # noqa: E731
+    hype = seg("Max Verstappen is the world champion!", 10, 13)
+    assert score(hype, "max verstappen") > score(seg("Verstappen pits", 0, 2), "max verstappen") > 0
+    assert score(seg("and the weather is fine today", 0, 3), "max verstappen") == 0
+    assert score(seg("it's going the way of Max for Stappen", 0, 3), "max verstappen") >= 4 * 0.9   # misheard surname
+    assert score(seg("Maximum attack from Hamilton", 0, 3), "max verstappen") == 0
+    assert score(seg("Verstappen wins", 0, 0.5), "max verstappen") == 0           # too short
+    assert score(seg("Verstappen wins", 0, 7), "max verstappen") == 0             # too long
+    assert score(seg("Verstappen wins", 0, 3, 0.2), "max verstappen") == 0        # mumbled
+    cands = [(score(s, "max verstappen"), "a.mp4", s) for s in
+             (hype, dict(hype), seg("What a move from Verstappen", 1, 3), seg("lap 12", 0, 2))]
+    lines = pick(cands)
+    assert [s["text"] for _, s in lines] == ["Max Verstappen is the world champion!", "What a move from Verstappen"]
+
+
+def test_commentary_placement_intro_and_drop_without_overlap():
+    plan = EditPlan(20.0, titles=[Title("MAX", 2, 8), Title("MAX", 15, 20)])
+    seg = lambda a, b: {"text": "x", "start": a, "end": b}  # noqa: E731
+    v = place(plan, [("a", seg(0, 3)), ("b", seg(5, 7))])
+    assert (v[0].start, v[1].end) == (0.3, 15.0) and v[1].start >= v[0].end
+    short = EditPlan(4.0, titles=[Title("MAX", 2.0, 4.0)])
+    v = place(short, [("a", seg(0, 3)), ("b", seg(5, 7))])
+    assert len(v) == 1 and v[0].end <= 4.0                                         # no room for a second line
+
+
+def test_duck_filter_mentions_every_voice():
+    f = duck_filter([Voice(0.3, 2.0, "a", 0), Voice(10, 12, "b", 0)])
+    assert "[1:a]" in f and "[2:a]" in f and "amix=inputs=3" in f and "adelay=10000|10000" in f
 
 
 def test_title_word_from_letter_count():

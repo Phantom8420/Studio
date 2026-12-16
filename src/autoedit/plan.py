@@ -71,6 +71,16 @@ class Overlay:
 
 
 @dataclass
+class Voice:
+    """A commentary line lifted from a source clip's own audio."""
+    start: float
+    end: float
+    src: str
+    src_in: float
+    text: str = ""
+
+
+@dataclass
 class EditPlan:
     duration: float
     subject: str = ""
@@ -82,6 +92,7 @@ class EditPlan:
     panels: list[Panel] = field(default_factory=list)
     titles: list[Title] = field(default_factory=list)
     overlays: list[Overlay] = field(default_factory=list)
+    voices: list[Voice] = field(default_factory=list)
 
     def save(self, path: Path) -> None:
         path.write_text(json.dumps(asdict(self), indent=1, default=lambda o: o.item()), encoding="utf-8")
@@ -91,11 +102,12 @@ class EditPlan:
         d = json.loads(path.read_text(encoding="utf-8"))
         q = lambda x: Query(**x)  # noqa: E731
         return cls(
-            **{k: v for k, v in d.items() if k not in ("slots", "panels", "titles", "overlays")},
+            **{k: v for k, v in d.items() if k not in ("slots", "panels", "titles", "overlays", "voices")},
             slots=[Slot(**{**s, "query": q(s["query"])}) for s in d["slots"]],
             panels=[Panel(**{**p, "query": q(p["query"])}) for p in d["panels"]],
             titles=[Title(**t) for t in d["titles"]],
             overlays=[Overlay(**o) for o in d["overlays"]],
+            voices=[Voice(**v) for v in d.get("voices", [])],
         )
 
 

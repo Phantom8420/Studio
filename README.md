@@ -102,7 +102,16 @@ python -m autoedit --reference https://youtu.be/... --topic "lewis hamilton" --m
 python -m autoedit --task "make a 20s max verstappen edit" --music song.mp3
 # your own clips instead of a web search
 python -m autoedit --task "..." --music song.mp3 --footage ./my_clips
+# real commentary lifted from the clips' own audio, music ducked under it
+python -m autoedit --task "make a 20s max verstappen edit with commentary" --music song.mp3
 ```
+
+`--task` understands a topic, a length ("20s") and "with commentary"; anything
+else it can't place is an error rather than silently ignored. Commentary
+transcribes every source clip once (faster-whisper, cached as
+`<clip>.transcript.json`), keeps short lines that name the subject or sound
+like a call ("world champion", "what a..."), and puts one over the intro and
+one into the build-up before the last title.
 
 The reference analyser (`src/autoedit/reference.py`) reads cuts, white
 silhouette flashes, letterbox, title cards, overlay titles (box, colour,

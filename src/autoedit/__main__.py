@@ -15,21 +15,38 @@ import tempfile
 from dataclasses import replace
 from pathlib import Path
 
-from autoedit import compose, footage, match, recipe, reference
+from autoedit import commentary, compose, footage, match, recipe, reference
 from autoedit.plan import EditPlan, retime
 
 ROOT = Path(__file__).resolve().parents[2]
 log = logging.getLogger("autoedit")
 
 
-def parse_task(task: str) -> tuple[str, float | None]:
-    """("make a 20s max verstappen edit") -> ("max verstappen", 20.0)."""
-    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)\b", task, re.I)
+COMMENTARY = re.compile(r"\b(?:(?:with|and|plus|add|adding|include)\s+)?(?:some\s+)?"
+                        r"(?:real\s+|race\s+|broadcast\s+|live\s+)?commentary\b", re.I)
+DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)\b", re.I)
+FILLER = {"a", "an", "the", "and", "with", "please", "for", "me", "of", "to", "it", "long"}
+
+
+def parse_task(task: str) -> tuple[str, float | None, bool]:
+    """("make a 20s max verstappen edit with commentary") -> ("max verstappen", 20.0, True).
+
+    Raises ValueError naming any words it could not place, rather than dropping them.
+    """
+    wants = bool(COMMENTARY.search(task))
+    t = COMMENTARY.sub(" ", task)
+    m = DURATION.search(t)
     dur = float(m.group(1)) if m else None
-    t = re.sub(r"(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds)\b", " ", task, flags=re.I)
-    t = re.sub(r"^\s*(?:please\s+)?(?:make|create|build|do|give me)\s+(?:me\s+)?(?:an?\s+)?", "", t, flags=re.I)
-    t = re.sub(r"\b(?:long\s+)?(?:hype\s+|cinematic\s+|sports\s+)?(?:edit|video|tribute|montage)\b.*$", "", t, flags=re.I)
-    return " ".join(t.split()), dur
+    t = DURATION.sub(" ", t)
+    t = re.sub(r"^\s*(?:please\s+)?(?:(?:make|create|build|do|give me)\s+)?(?:me\s+)?(?:to\s+)?(?:an?\s+)?", "", t,
+               flags=re.I)
+    kind = re.compile(r"\b(?:hype\s+|cinematic\s+|sports\s+)?(?:edit|video|tribute|montage)\b", re.I)
+    topic, rest = (kind.split(t, maxsplit=1) + [""])[:2]
+    unknown = [w for w in re.findall(r"[\w']+", rest) if w.lower() not in FILLER]
+    if unknown:
+        raise ValueError(f"didn't understand: {' '.join(unknown)}")
+    topic = " ".join(w for w in topic.split() if w.lower() not in ("with", "and"))
+    return topic, dur, wants
 
 
 def beats_of(path: Path) -> list[float]:
@@ -74,11 +91,15 @@ def main(argv: list[str] | None = None) -> Path:
     ap.add_argument("--duration", type=float, help="seconds (no-reference mode)")
     ap.add_argument("--footage", type=Path, action="append", default=[], help="your own clips (file or folder)")
     ap.add_argument("--out", type=Path, help="project folder (default output/autoedit/<topic>)")
+    ap.add_argument("--commentary", action="store_true", help="lift real commentary lines from the clips' audio")
     ap.add_argument("--plan-only", action="store_true", help="write plan.json and stop before rendering")
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    task_topic, task_dur = parse_task(a.task) if a.task else ("", None)
+    try:
+        task_topic, task_dur, task_commentary = parse_task(a.task) if a.task else ("", None, False)
+    except ValueError as exc:
+        ap.error(f"--task: {exc}")
     topic = a.topic or task_topic
     if not topic:
         ap.error("say what the edit is about: --topic or --task")
@@ -103,8 +124,10 @@ def main(argv: list[str] | None = None) -> Path:
         plan = recipe.build(topic, beats_of(a.music), duration, subject=subject)
         plan.music = str(a.music.resolve())
 
-    shots = footage.library(gather(topic, a.footage))
-    plan = match.assign(plan, shots, topic)
+    videos = gather(topic, a.footage)
+    plan = match.assign(plan, footage.library(videos), topic)
+    if a.commentary or task_commentary:
+        plan = commentary.add(plan, videos, subject)
     plan.save(out / "plan.json")
     log.info("plan written to %s", out / "plan.json")
     if a.plan_only:
