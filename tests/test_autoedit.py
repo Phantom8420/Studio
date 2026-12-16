@@ -120,7 +120,7 @@ def test_recipe_covers_the_whole_track():
 
 
 def test_music_window_finds_the_drop_and_tempo_fit():
-    from autoedit.music import tempo_fit, window
+    from autoedit.music import mood, tempo_fit, window
 
     beats = [i * 0.5 for i in range(120)]                    # 120 bpm, 60 s
     strength = [0.9 if 30 <= b < 52 else 0.1 for b in beats]   # loud from 30 s
@@ -128,3 +128,6 @@ def test_music_window_finds_the_drop_and_tempo_fit():
     assert offset == 30.0 and score > 0.9
     assert window(beats[:20], strength[:20], 20.0) == (0.0, 0.0)   # too short: no window
     assert tempo_fit(70) == 1.0 and tempo_fit(140) == 1.0 and tempo_fit(95) == 0.5
+    assert tempo_fit(95, 60, 110) == 1.0
+    assert mood("a lewis hamilton retirement tribute")[0] == "emotional cinematic"
+    assert mood("make a 20s max verstappen edit")[0] == "energetic electronic"

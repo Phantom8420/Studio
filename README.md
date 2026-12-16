@@ -98,7 +98,7 @@ similar look.
 python -m autoedit --reference ref.mp4 --topic "lewis hamilton"
 # same, retimed onto a different song's beats
 python -m autoedit --reference https://youtu.be/... --topic "lewis hamilton" --music song.mp3
-# no reference: a well-defined task; picks an upbeat track off the web and cuts to its strongest 20 s
+# no reference: a well-defined task; picks a royalty-free track (Openverse CC / NCS) to suit it, cut to its strongest 20 s
 python -m autoedit --task "make a 20s max verstappen edit"
 # same, with your own song (still starts at its strongest stretch)
 python -m autoedit --task "make a 20s max verstappen edit" --music song.mp3
