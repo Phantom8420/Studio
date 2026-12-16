@@ -158,6 +158,8 @@ def build_argv(spec: dict[str, Any], output_root: Path) -> tuple[list[str], Path
         ("chroma_key", "--chroma-key"),
         ("chroma_key_background", "--chroma-key-background"),
         ("ken_burns_direction", "--ken-burns-direction"),
+        ("captions", "--captions"),
+        ("captions_model", "--captions-model"),
     ):
         value = spec.get(key)
         if value not in (None, ""):
@@ -268,6 +270,8 @@ class RenderRequest(BaseModel):
     title_seconds: float | None = None
     title_style: str | None = None
     title_position: str | None = None
+    captions: str | None = None
+    captions_model: str | None = None
     duration: float | None = None
     start: float | None = None
     seed: int | None = None

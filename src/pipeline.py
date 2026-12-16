@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import subprocess
 import sys
 from pathlib import Path
 
@@ -31,6 +32,7 @@ from editing.looks import LOOKS  # noqa: E402
 from editing.transitions import TRANSITIONS, VideoFormat  # noqa: E402
 from editing.verify import verify_cut_accuracy  # noqa: E402
 from ffmpeg_tools import FFmpegNotFound, ffmpeg_bin, ffprobe_bin  # noqa: E402
+from motion.hyperframes import CAPTION_STYLES  # noqa: E402
 
 log = logging.getLogger("pipeline")
 
@@ -258,6 +260,17 @@ def build_parser() -> argparse.ArgumentParser:
     elements.add_argument(
         "--title-position", choices=tuple(compositor.POSITIONS), default=None,
         help="Where the title sits in frame.",
+    )
+
+    motion = parser.add_argument_group("captions (HyperFrames)")
+    motion.add_argument(
+        "--captions", choices=CAPTION_STYLES, default=None, metavar="STYLE",
+        help="Burn animated word captions from the edit's own audio, in a "
+             f"HyperFrames style: {', '.join(CAPTION_STYLES)}. Needs Node.js.",
+    )
+    motion.add_argument(
+        "--captions-model", default=None,
+        help="Whisper model for caption timings (tiny/base/small/...).",
     )
 
     guards = parser.add_argument_group("guards and diagnostics")
@@ -549,6 +562,9 @@ def run_pipeline(args: argparse.Namespace) -> int:
     if args.title:
         _add_title(args, settings, video_format, render_target, encode)
 
+    if args.captions:
+        _add_captions(args, settings, video_format)
+
     exit_code = 0
     if args.verify:
         report = verify_cut_accuracy(
@@ -613,6 +629,38 @@ def _add_title(
     except (BlenderNotFound, BlenderError) as exc:
         log.error("Title skipped: %s", exc)
         base_path.replace(args.out)
+
+
+def _add_captions(args: argparse.Namespace, settings, video_format: VideoFormat) -> None:
+    """Transcribe the finished edit and burn HyperFrames captions over it.
+
+    Fails softly like the title: no Node or no speech costs the captions, not
+    the video. Runs last so the captions sit above titles and effects.
+    """
+    from audio.transcribe import TranscriptionError, transcribe_audio
+    from motion.hyperframes import HyperframesError, HyperframesNotFound, burn_captions
+
+    plain = args.out.with_name(f"{args.out.stem}_nocaptions{args.out.suffix}")
+    args.out.replace(plain)
+    try:
+        transcript = transcribe_audio(
+            plain,
+            model_size=str(args.captions_model or settings.get("captions.model", "base")),
+        )
+        words = [{"text": w.text, "start": w.start, "end": w.end} for w in transcript.words]
+        burn_captions(
+            plain, words, args.out,
+            style=args.captions,
+            duration=transcript.duration,
+            width=video_format.width,
+            height=video_format.height,
+            fps=video_format.fps,
+            cache_dir=Path(args.cache_dir),
+        )
+        plain.unlink(missing_ok=True)
+    except (TranscriptionError, HyperframesNotFound, HyperframesError, subprocess.CalledProcessError) as exc:
+        log.error("Captions skipped: %s", exc)
+        plain.replace(args.out)
 
 
 def _parse_colour(value) -> tuple[float, float, float]:

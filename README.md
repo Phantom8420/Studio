@@ -369,6 +369,23 @@ integrated graphics), so elements are cached on their content **and** on the
 script version — changing how a title looks invalidates the old frames instead
 of silently serving them.
 
+## Animated captions (HyperFrames, free)
+
+`--captions STYLE` transcribes the finished edit with Whisper and burns word-timed
+captions over it in one of the caption styles from
+[HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0): `highlight`,
+`pill-karaoke`, `kinetic-slam`, `clip-wipe`, `gradient-fill`, `neon-glow`,
+`glitch-rgb`, `matrix-decode`, `particle-burst`, `camera-follow`, `texture`.
+
+```bash
+python src/pipeline.py --audio voice.wav --captions pill-karaoke
+```
+
+It runs the pinned CLI through `npx` (Node.js 22.19+), renders locally in headless
+Chrome and needs no account; telemetry is switched off. Roughly 20 s of render per
+second of video on a laptop CPU. Without Node, or with no speech, the run keeps the
+uncaptioned edit and logs why.
+
 ## Orchestration (n8n, free, self-hosted)
 
 ```bash
