@@ -2,7 +2,7 @@
 
   python -m autoedit --reference ref.mp4 --topic "lewis hamilton"
   python -m autoedit --reference https://youtu.be/... --topic "max verstappen" --music song.mp3
-  python -m autoedit --task "make a 20s max verstappen edit" --music song.mp3
+  python -m autoedit --task "make a 20s max verstappen edit"            # picks an upbeat track itself
   python -m autoedit --task "..." --footage my_clips/      # your own clips instead of web search
 """
 from __future__ import annotations
@@ -10,12 +10,10 @@ from __future__ import annotations
 import argparse
 import logging
 import re
-import subprocess
-import tempfile
 from dataclasses import replace
 from pathlib import Path
 
-from autoedit import commentary, compose, footage, match, recipe, reference
+from autoedit import commentary, compose, footage, match, music, recipe, reference
 from autoedit.plan import EditPlan, retime
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,15 +48,7 @@ def parse_task(task: str) -> tuple[str, float | None, bool]:
 
 
 def beats_of(path: Path) -> list[float]:
-    from audio.beat_detect import detect_beats
-
-    if path.suffix.lower() not in (".wav", ".mp3", ".m4a", ".flac", ".ogg"):
-        wav = Path(tempfile.mkdtemp()) / "audio.wav"
-        from ffmpeg_tools import ffmpeg_bin
-        subprocess.run([ffmpeg_bin(), "-v", "error", "-y", "-i", str(path), "-vn", "-ac", "1", "-ar", "22050",
-                        str(wav)], check=True)
-        path = wav
-    return list(detect_beats(path).beats)
+    return list(music.grid(path).beats)
 
 
 def retime_plan(plan: EditPlan, src: list[float], dst: list[float]) -> EditPlan:
@@ -87,7 +77,7 @@ def main(argv: list[str] | None = None) -> Path:
     ap.add_argument("--task", default="", help='e.g. "make a 20s max verstappen edit"')
     ap.add_argument("--topic", help="what the footage is of (taken from --task if omitted)")
     ap.add_argument("--subject", help="name used for titles (defaults to the topic)")
-    ap.add_argument("--music", type=Path, help="soundtrack; with a reference, the edit is retimed onto its beats")
+    ap.add_argument("--music", type=Path, help="soundtrack; with a reference, the edit is retimed onto its beats; without one, it is picked from the web")
     ap.add_argument("--duration", type=float, help="seconds (no-reference mode)")
     ap.add_argument("--footage", type=Path, action="append", default=[], help="your own clips (file or folder)")
     ap.add_argument("--out", type=Path, help="project folder (default output/autoedit/<topic>)")
@@ -118,11 +108,16 @@ def main(argv: list[str] | None = None) -> Path:
         else:
             plan.music = str(ref.resolve())   # the reference's own soundtrack, so the cuts still land
     else:
-        if not a.music:
-            ap.error("no-reference mode needs --music to cut to")
         duration = a.duration or task_dur or 20.0
-        plan = recipe.build(topic, beats_of(a.music), duration, subject=subject)
-        plan.music = str(a.music.resolve())
+        if a.music:
+            track = a.music
+            g = music.grid(track)
+            offset = music.window(list(g.beats), list(g.beat_strength), duration)[0]
+        else:
+            track, offset = music.pick(topic, ROOT / "inputs" / "cache" / "music" / out.name, duration)
+            g = music.grid(track)
+        plan = recipe.build(topic, [b - offset for b in g.beats if b >= offset], duration, subject=subject)
+        plan.music, plan.music_offset = str(track.resolve()), offset
 
     videos = gather(topic, a.footage)
     plan = match.assign(plan, footage.library(videos), topic)

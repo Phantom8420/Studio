@@ -117,3 +117,14 @@ def test_recipe_covers_the_whole_track():
     assert any(s.flash for s in plan.slots) and any(s.cut for s in plan.slots) and plan.panels
     for a, b in zip(sorted(plan.slots, key=lambda s: s.start), sorted(plan.slots, key=lambda s: s.start)[1:]):
         assert b.start >= a.end - 1e-6                # no overlapping slots
+
+
+def test_music_window_finds_the_drop_and_tempo_fit():
+    from autoedit.music import tempo_fit, window
+
+    beats = [i * 0.5 for i in range(120)]                    # 120 bpm, 60 s
+    strength = [0.9 if 30 <= b < 52 else 0.1 for b in beats]   # loud from 30 s
+    offset, score = window(beats, strength, 20.0)
+    assert offset == 30.0 and score > 0.9
+    assert window(beats[:20], strength[:20], 20.0) == (0.0, 0.0)   # too short: no window
+    assert tempo_fit(70) == 1.0 and tempo_fit(140) == 1.0 and tempo_fit(95) == 0.5
