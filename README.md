@@ -35,6 +35,9 @@ winget install Gyan.FFmpeg
 (macOS: `brew install ffmpeg`; Debian/Ubuntu: `apt install ffmpeg`.) If you
 would rather not touch `PATH`, set `FFMPEG_BIN` and `FFPROBE_BIN` in `.env`.
 
+Node.js 18+ must be on `PATH` too: the HyperFrames renderer runs through `npx`,
+and yt-dlp needs it to download from YouTube (`winget install OpenJS.NodeJS.LTS`).
+
 ```bash
 python -m venv .venv
 .venv/Scripts/activate
