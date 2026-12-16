@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 QUERIES = ("{t} scene pack 4k", "{t} clips for edits", "{t} 4k highlights")
 FORMAT = "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/b[height<=1080]"
 MIN_SHOT = 0.5
+JS = {"node": {}}  # YouTube hides most formats unless yt-dlp can run its player JS
 
 
 @dataclass
@@ -31,20 +32,26 @@ class Shot:
         return self.end - self.start
 
 
-def fetch_topic(topic: str, out_dir: Path, *, per_query: int = 3, max_seconds: int = 600) -> list[Path]:
+def fetch_topic(topic: str, out_dir: Path, *, per_query: int = 5, max_seconds: int = 600) -> list[Path]:
     """Search YouTube for footage of `topic` and download it (<=1080p). Writes credits.json."""
     import yt_dlp
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    words = topic.lower().split()
 
     def short_enough(info, *, incomplete):
-        d = info.get("duration")
-        return None if d and 20 <= d <= max_seconds else "skip: length"
+        d = info.get("duration")   # the search playlist itself has none: let it through
+        if d and not 20 <= d <= max_seconds:
+            return "skip: length"
+        title = (info.get("title") or "").lower()
+        if d and sum(w in title for w in words) < min(2, len(words)):
+            return "skip: off topic"   # searches drift to other people fast
+        return None
 
     opts = {
         "format": FORMAT, "merge_output_format": "mp4", "outtmpl": str(out_dir / "%(id)s.%(ext)s"),
         "match_filter": short_enough, "retries": 15, "fragment_retries": 15, "http_chunk_size": 5 << 20,
-        "quiet": True, "no_warnings": True, "ignoreerrors": True, "writeinfojson": True,
+        "quiet": True, "no_warnings": True, "ignoreerrors": True, "writeinfojson": True, "js_runtimes": JS,
     }
     with yt_dlp.YoutubeDL(opts) as ydl:
         for q in QUERIES:
@@ -67,7 +74,7 @@ def download(url: str, out_dir: Path) -> Path:
 
     out_dir.mkdir(parents=True, exist_ok=True)
     opts = {"format": FORMAT, "merge_output_format": "mp4", "outtmpl": str(out_dir / "%(id)s.%(ext)s"),
-            "retries": 15, "fragment_retries": 15, "quiet": True, "no_warnings": True}
+            "retries": 15, "fragment_retries": 15, "quiet": True, "no_warnings": True, "js_runtimes": JS}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
     return out_dir / f"{info['id']}.mp4"

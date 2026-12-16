@@ -47,3 +47,4 @@ torch>=2.4
 open_clip_torch>=2.24  # ViT-B-32 LAION weights (~600MB) download once on first use
 pillow>=10.0           # title lettering, frame handling
 yt-dlp>=2025.1         # topic footage search/download when no clips are given
+yt-dlp-ejs>=0.9       # YouTube challenge solver scripts; without them long downloads hit 403
