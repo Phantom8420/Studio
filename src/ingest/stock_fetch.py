@@ -6,9 +6,8 @@ commercial reuse. Neither requires attribution, but the credits of everything
 downloaded are recorded next to the cache anyway — it costs nothing and it is
 the difference between being able to credit contributors and not.
 
-Deliberately not supported: pulling video off YouTube, TikTok, Instagram or
-arbitrary sites. That is a copyright and terms-of-service problem, not a
-technical one, and no amount of care in the code fixes it.
+For footage of a specific person or event, which stock libraries do not
+have, see autoedit.footage (yt-dlp search with credits recorded).
 """
 
 from __future__ import annotations

@@ -73,7 +73,7 @@ def npx_bin() -> str:
     return found
 
 
-def _run(args: list[str], cwd: Path) -> None:
+def _run(args: list[str], cwd: Path) -> str:
     env = {**os.environ, "DO_NOT_TRACK": "1", "HYPERFRAMES_NO_TELEMETRY": "1"}
     cmd = [npx_bin(), "--yes", f"hyperframes@{VERSION}", *args]
     log.info("hyperframes %s", " ".join(args))
@@ -84,6 +84,7 @@ def _run(args: list[str], cwd: Path) -> None:
     if proc.returncode != 0:
         tail = (proc.stderr or proc.stdout).strip()[-1500:]
         raise HyperframesError(f"hyperframes {args[0]} failed:\n{tail}")
+    return proc.stdout
 
 
 def _write_config(project: Path) -> None:

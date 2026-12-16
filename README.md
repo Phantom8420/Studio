@@ -82,13 +82,35 @@ service requires attribution, but `CREDITS.json` and `CREDITS.md` are written
 next to the cache anyway — it costs nothing and it is the difference between
 being able to credit contributors and not.
 
-**Not supported, deliberately:** pulling video from YouTube, TikTok, Instagram
-or arbitrary sites. That is a copyright and terms-of-service problem, not a
-technical one, and no amount of care in the code fixes it. Likewise no
+**Web footage:** `python -m autoedit` (below) can search and download clips
+from YouTube with yt-dlp. Those clips belong to their uploaders; every run
+writes `credits.json` (title, uploader, URL) next to the downloads so you can
+credit them, and clearing rights for anything you publish is on you. Likewise no
 unofficial Midjourney wrappers — Midjourney has no public API, and the wrappers
 that exist automate Discord in violation of its terms and get accounts banned.
 FLUX through ComfyUI or Nano Banana through fal.ai are the real-API routes to a
 similar look.
+
+### Auto-edit: copy a reference, or build from a task
+
+```bash
+# copy the structure of any edit (file or URL) with new footage of a topic
+python -m autoedit --reference ref.mp4 --topic "lewis hamilton"
+# same, retimed onto a different song's beats
+python -m autoedit --reference https://youtu.be/... --topic "lewis hamilton" --music song.mp3
+# no reference: a well-defined task plus a song
+python -m autoedit --task "make a 20s max verstappen edit" --music song.mp3
+# your own clips instead of a web search
+python -m autoedit --task "..." --music song.mp3 --footage ./my_clips
+```
+
+The reference analyser (`src/autoedit/reference.py`) reads cuts, white
+silhouette flashes, letterbox, title cards, overlay titles (box, colour,
+which name), subject-in-front-of-title shots, split-screen panels, whips,
+pale dream backdrops and the grade, and writes it all to `plan.json`.
+Footage is matched shot by shot with CLIP (CPU, free) and rendered with
+HyperFrames; subjects are cut out locally with `remove-background`.
+Edit `plan.json` and rerun to hand-tune.
 
 ### Local AI generation (ComfyUI)
 

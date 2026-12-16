@@ -38,3 +38,12 @@ mcp>=1.9,<2
 # free, MIT. The model (~140MB for "base") downloads once from Hugging Face
 # on first use and is cached locally after that.
 faster-whisper>=1.0
+
+# --- Auto-edit (python -m autoedit) ----------------------------------------
+# CLIP frame matching on CPU. Install torch from the CPU index to skip the
+# multi-GB CUDA build:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.4
+open_clip_torch>=2.24  # ViT-B-32 LAION weights (~600MB) download once on first use
+pillow>=10.0           # title lettering, frame handling
+yt-dlp>=2025.1         # topic footage search/download when no clips are given
